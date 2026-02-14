@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Question - Q&A Platform</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="container">
+            <div class="nav-content">
+                <a href="/" class="logo">Q&A Platform</a>
+                <div class="nav-links" id="auth-links"></div>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div style="margin-top: 2rem;">
+            <div id="question-container">
+                <div class="loading">Loading question...</div>
+            </div>
+            
+            <div id="answers-container" class="answer-section hidden">
+                <h2>Answers</h2>
+                <div id="answers-list"></div>
+            </div>
+            
+            <div id="answer-form-container" class="hidden">
+                <div class="card mt-4">
+                    <h3>Your Answer</h3>
+                    <form id="answer-form">
+                        <div class="form-group">
+                            <textarea 
+                                id="answer-content" 
+                                class="form-textarea" 
+                                placeholder="Write your answer here..."
+                                required
+                                minlength="20"
+                            ></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-primary">Post Answer</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/js/auth.js"></script>
+    <script src="/js/main.js"></script>
+    <script>
+        const urlParams = new URLSearchParams(window.location.search);
+        const questionId = urlParams.get('id');
+        let currentUser = null;
+        let questionData = null;
+
+        async function init() {
+            currentUser = await Auth.getCurrentUser();
+            if (currentUser) {
+                document.getElementById('answer-form-container').classList.remove('hidden');
+            }
+            
+            await loadQuestion();
+            await loadAnswers();
+        }
+
+        async function loadQuestion() {
+            try {
+                questionData = await apiRequest(`/api/questions/${questionId}`);
+                displayQuestion(questionData);
+            } catch (error) {
+                showAlert('Failed to load question', 'error');
+            }
+        }
+
+        async function loadAnswers() {
+            try {
+                const answers = await apiRequest(`/api/questions/${questionId}/answers`);
+                displayAnswers(answers);
+            } catch (error) {
+                console.error('Error loading answers:', error);
+            }
+        }
+
+        function displayQuestion(question) {
+            const container = document.getElementById('question-container');
+            
+            const canEdit = currentUser && currentUser.id === question.author_id;
+            
+            container.innerHTML = `
+                <div class="card">
+                    <div style="display: flex; gap: 2rem;">
+                        <div class="vote-container">
+                            <button class="vote-btn" onclick="vote(${question.id}, 1, 'question')" ${!currentUser ? 'disabled' : ''}>
+                                ▲
+                            </button>
+                            <div class="vote-count" id="question-vote-count">${question.vote_count}</div>
+                            <button class="vote-btn" onclick="vote(${question.id}, -1, 'question')" ${!currentUser ? 'disabled' : ''}>
+                                ▼
+                            </button>
+                        </div>
+                        
+                        <div style="flex: 1;">
+                            <h1 style="margin-bottom: 1rem;">${escapeHtml(question.title)}</h1>
+                            
+                            <div style="margin-bottom: 1rem;">
+                                ${question.tags.map(tag => `
+                                    <a href="/?tag=${tag.name}" class="tag">${tag.name}</a>
+                                `).join(' ')}
+                            </div>
+                            
+                            <div style="margin-bottom: 2rem;">
+                                ${formatText(question.content)}
+                            </div>
+                            
+                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                                <div style="color: var(--text-secondary); font-size: 0.875rem;">
+                                    ${question.view_count} views • ${formatDate(question.created_at)}
+                                </div>
+                                
+                                <div class="user-info">
+                                    <div class="avatar">${getInitials(question.author.username)}</div>
+                                    <a href="/profile.html?id=${question.author.id}" class="username">
+                                        ${escapeHtml(question.author.username)}
+                                    </a>
+                                    <span class="reputation">${question.author.reputation}</span>
+                                </div>
+                            </div>
+                            
+                            ${canEdit ? `
+                                <div style="margin-top: 1rem;">
+                                    <button onclick="deleteQuestion()" class="btn btn-sm btn-danger">
+                                        Delete Question
+                                    </button>
+                                </div>
+                            ` : ''}
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            document.getElementById('answers-container').classList.remove('hidden');
+        }
+
+        function displayAnswers(answers) {
+            const container = document.getElementById('answers-list');
+            
+            if (answers.length === 0) {
+                container.innerHTML = '<p style="color: var(--text-secondary);">No answers yet. Be the first to answer!</p>';
+                return;
+            }
+            
+            container.innerHTML = answers.map(answer => {
+                const canEdit = currentUser && currentUser.id === answer.author_id;
+                const canAccept = currentUser && currentUser.id === questionData.author_id;
+                
+                return `
+                    <div class="answer ${answer.is_accepted ? 'accepted' : ''}">
+                        <div style="display: flex; gap: 2rem;">
+                            <div class="vote-container">
+                                <button class="vote-btn" onclick="vote(${answer.id}, 1, 'answer')" ${!currentUser ? 'disabled' : ''}>
+                                    ▲
+                                </button>
+                                <div class="vote-count" id="answer-vote-count-${answer.id}">${answer.vote_count}</div>
+                                <button class="vote-btn" onclick="vote(${answer.id}, -1, 'answer')" ${!currentUser ? 'disabled' : ''}>
+                                    ▼
+                                </button>
+                                ${answer.is_accepted ? '<div style="color: var(--success-color); font-size: 2rem;">✓</div>' : ''}
+                            </div>
+                            
+                            <div style="flex: 1;">
+                                <div style="margin-bottom: 1rem;">
+                                    ${formatText(answer.content)}
+                                </div>
+                                
+                                <div style="display: flex; justify-content: space-between; align-items: center;">
+                                    <div>
+                                        ${canAccept && !questionData.is_resolved ? `
+                                            <button onclick="acceptAnswer(${answer.id})" class="btn btn-sm btn-success">
+                                                Accept Answer
+                                            </button>
+                                        ` : ''}
+                                        ${canEdit ? `
+                                            <button onclick="deleteAnswer(${answer.id})" class="btn btn-sm btn-danger">
+                                                Delete
+                                            </button>
+                                        ` : ''}
+                                    </div>
+                                    
+                                    <div class="user-info">
+                                        <span style="color: var(--text-secondary); margin-right: 1rem;">
+                                            ${formatDate(answer.created_at)}
+                                        </span>
+                                        <div class="avatar">${getInitials(answer.author.username)}</div>
+                                        <a href="/profile.html?id=${answer.author.id}" class="username">
+                                            ${escapeHtml(answer.author.username)}
+                                        </a>
+                                        <span class="reputation">${answer.author.reputation}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function vote(id, voteType, type) {
+            if (!currentUser) {
+                showAlert('Please login to vote', 'error');
+                return;
+            }
+            
+            try {
+                const endpoint = type === 'question' ? 
+                    `/api/questions/${id}/vote` : 
+                    `/api/answers/${id}/vote`;
+                
+                const result = await apiRequest(endpoint, {
+                    method: 'POST',
+                    body: JSON.stringify({ vote_type: voteType })
+                });
+                
+                if (type === 'question') {
+                    document.getElementById('question-vote-count').textContent = result.vote_count;
+                } else {
+                    document.getElementById(`answer-vote-count-${id}`).textContent = result.vote_count;
+                }
+            } catch (error) {
+                showAlert(error.message, 'error');
+            }
+        }
+
+        async function acceptAnswer(answerId) {
+            try {
+                await apiRequest(`/api/answers/${answerId}/accept`, {
+                    method: 'POST'
+                });
+                
+                showAlert('Answer accepted!', 'success');
+                await loadQuestion();
+                await loadAnswers();
+            } catch (error) {
+                showAlert(error.message, 'error');
+            }
+        }
+
+        async function deleteQuestion() {
+            if (!confirm('Are you sure you want to delete this question?')) {
+                return;
+            }
+            
+            try {
+                await apiRequest(`/api/questions/${questionId}`, {
+                    method: 'DELETE'
+                });
+                
+                showAlert('Question deleted', 'success');
+                setTimeout(() => {
+                    window.location.href = '/';
+                }, 1000);
+            } catch (error) {
+                showAlert(error.message, 'error');
+            }
+        }
+
+        async function deleteAnswer(answerId) {
+            if (!confirm('Are you sure you want to delete this answer?')) {
+                return;
+            }
+            
+            try {
+                await apiRequest(`/api/answers/${answerId}`, {
+                    method: 'DELETE'
+                });
+                
+                showAlert('Answer deleted', 'success');
+                await loadAnswers();
+            } catch (error) {
+                showAlert(error.message, 'error');
+            }
+        }
+
+        document.getElementById('answer-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const content = document.getElementById('answer-content').value;
+            
+            try {
+                await apiRequest(`/api/questions/${questionId}/answers`, {
+                    method: 'POST',
+                    body: JSON.stringify({ content })
+                });
+                
+                document.getElementById('answer-content').value = '';
+                showAlert('Answer posted successfully!', 'success');
+                await loadAnswers();
+            } catch (error) {
+                showAlert(error.message, 'error');
+            }
+        });
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        init();
+    </script>
+</body>
+</html>

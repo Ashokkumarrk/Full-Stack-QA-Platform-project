@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Community Q&A Platform</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar">
+        <div class="container">
+            <div class="nav-content">
+                <a href="/" class="logo">Q&A Platform</a>
+                <div class="nav-links" id="auth-links">
+                    <!-- Populated by auth.js -->
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <div class="container">
+        <div style="margin-top: 2rem;">
+            <!-- Header Section -->
+            <div class="card">
+                <div class="card-header">
+                    <h1>All Questions</h1>
+                    <a href="/ask-question.html" class="btn btn-primary">Ask Question</a>
+                </div>
+                
+                <!-- Search and Filter -->
+                <form id="search-form">
+                    <div style="display: flex; gap: 1rem;">
+                        <input 
+                            type="text" 
+                            id="search-input" 
+                            class="form-input" 
+                            placeholder="Search questions..."
+                            style="flex: 1;"
+                        >
+                        <select id="sort-select" class="form-select" style="width: 150px;">
+                            <option value="recent">Recent</option>
+                            <option value="votes">Most Voted</option>
+                            <option value="views">Most Viewed</option>
+                        </select>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Questions List -->
+            <div id="questions-list" class="question-list">
+                <div class="loading">Loading questions...</div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/js/auth.js"></script>
+    <script src="/js/main.js"></script>
+    <script>
+        let currentSort = 'recent';
+        let currentSearch = '';
+
+        // Get URL parameters
+        const urlParams = new URLSearchParams(window.location.search);
+        currentSearch = urlParams.get('search') || '';
+        
+        if (currentSearch) {
+            document.getElementById('search-input').value = currentSearch;
+        }
+
+        // Load questions
+        async function loadQuestions() {
+            try {
+                const sortSelect = document.getElementById('sort-select');
+                currentSort = sortSelect.value;
+
+                let url = `/api/questions?sort=${currentSort}&limit=20`;
+                if (currentSearch) {
+                    url += `&search=${encodeURIComponent(currentSearch)}`;
+                }
+
+                const questions = await apiRequest(url);
+                displayQuestions(questions);
+            } catch (error) {
+                console.error('Error loading questions:', error);
+                showAlert('Failed to load questions', 'error');
+            }
+        }
+
+        // Display questions
+        function displayQuestions(questions) {
+            const questionsList = document.getElementById('questions-list');
+            
+            if (questions.length === 0) {
+                showEmpty(questionsList, 'No questions found. Be the first to ask!');
+                return;
+            }
+
+            questionsList.innerHTML = questions.map(q => `
+                <div class="question-item">
+                    <div class="question-stats">
+                        <span>${q.vote_count} votes</span>
+                        <span>${q.answer_count || 0} answers</span>
+                        <span>${q.view_count} views</span>
+                        ${q.is_resolved ? '<span style="color: var(--success-color)">✓ Resolved</span>' : ''}
+                    </div>
+                    
+                    <a href="/question.html?id=${q.id}" class="question-title">
+                        ${escapeHtml(q.title)}
+                    </a>
+                    
+                    <div class="question-meta">
+                        <div class="question-tags">
+                            ${q.tags.map(tag => `
+                                <a href="/?tag=${tag.name}" class="tag">${tag.name}</a>
+                            `).join('')}
+                        </div>
+                        
+                        <div class="user-info">
+                            <div class="avatar">${getInitials(q.author.username)}</div>
+                            <a href="/profile.html?id=${q.author.id}" class="username">
+                                ${escapeHtml(q.author.username)}
+                            </a>
+                            <span class="reputation">${q.author.reputation}</span>
+                            <span style="margin-left: 1rem; color: var(--text-secondary);">
+                                ${formatDate(q.created_at)}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Escape HTML to prevent XSS
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Event listeners
+        document.getElementById('sort-select').addEventListener('change', loadQuestions);
+        
+        document.getElementById('search-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            currentSearch = document.getElementById('search-input').value;
+            loadQuestions();
+        });
+
+        // Initial load
+        loadQuestions();
+    </script>
+</body>
+</html>

@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Profile - Q&A Platform</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="container">
+            <div class="nav-content">
+                <a href="/" class="logo">Q&A Platform</a>
+                <div class="nav-links" id="auth-links"></div>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div style="margin-top: 2rem;">
+            <div id="profile-container">
+                <div class="loading">Loading profile...</div>
+            </div>
+            
+            <div id="user-content" class="hidden">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; margin-top: 2rem;">
+                    <div>
+                        <h2>Questions</h2>
+                        <div id="user-questions"></div>
+                    </div>
+                    
+                    <div>
+                        <h2>Answers</h2>
+                        <div id="user-answers"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/js/auth.js"></script>
+    <script src="/js/main.js"></script>
+    <script>
+        const urlParams = new URLSearchParams(window.location.search);
+        const userId = urlParams.get('id');
+        let userData = null;
+
+        async function loadProfile() {
+            try {
+                userData = await apiRequest(`/api/auth/users/${userId}`);
+                displayProfile(userData);
+                await loadUserQuestions();
+                await loadUserAnswers();
+                document.getElementById('user-content').classList.remove('hidden');
+            } catch (error) {
+                showAlert('Failed to load profile', 'error');
+            }
+        }
+
+        function displayProfile(user) {
+            const container = document.getElementById('profile-container');
+            
+            container.innerHTML = `
+                <div class="card">
+                    <div style="display: flex; gap: 2rem; align-items: center;">
+                        <div class="avatar" style="width: 80px; height: 80px; font-size: 2rem;">
+                            ${getInitials(user.username)}
+                        </div>
+                        
+                        <div style="flex: 1;">
+                            <h1>${escapeHtml(user.username)}</h1>
+                            ${user.full_name ? `<p style="color: var(--text-secondary);">${escapeHtml(user.full_name)}</p>` : ''}
+                            ${user.bio ? `<p style="margin-top: 1rem;">${escapeHtml(user.bio)}</p>` : ''}
+                            
+                            <div style="display: flex; gap: 2rem; margin-top: 1rem;">
+                                <div>
+                                    <strong style="font-size: 1.5rem; color: var(--primary-color);">${user.reputation}</strong>
+                                    <p style="color: var(--text-secondary);">Reputation</p>
+                                </div>
+                                <div>
+                                    <p style="color: var(--text-secondary);">
+                                        Member since ${new Date(user.created_at).toLocaleDateString()}
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        async function loadUserQuestions() {
+            try {
+                const questions = await apiRequest(`/api/questions?skip=0&limit=10`);
+                const userQuestions = questions.filter(q => q.author_id === parseInt(userId));
+                
+                const container = document.getElementById('user-questions');
+                
+                if (userQuestions.length === 0) {
+                    container.innerHTML = '<p style="color: var(--text-secondary);">No questions yet</p>';
+                    return;
+                }
+                
+                container.innerHTML = userQuestions.map(q => `
+                    <div class="card mb-2">
+                        <a href="/question.html?id=${q.id}" class="question-title">
+                            ${escapeHtml(q.title)}
+                        </a>
+                        <div style="display: flex; gap: 1rem; margin-top: 0.5rem; font-size: 0.875rem; color: var(--text-secondary);">
+                            <span>${q.vote_count} votes</span>
+                            <span>${q.answer_count || 0} answers</span>
+                            <span>${formatDate(q.created_at)}</span>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (error) {
+                console.error('Error loading questions:', error);
+            }
+        }
+
+        async function loadUserAnswers() {
+            try {
+                // This is a simplified version - in production, you'd have a dedicated endpoint
+                const container = document.getElementById('user-answers');
+                container.innerHTML = '<p style="color: var(--text-secondary);">Loading answers...</p>';
+            } catch (error) {
+                console.error('Error loading answers:', error);
+            }
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        loadProfile();
+    </script>
+</body>
+</html>
